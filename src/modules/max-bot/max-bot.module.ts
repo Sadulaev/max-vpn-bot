@@ -4,6 +4,7 @@ import { BotPagesModule } from '@modules/bot-pages';
 import { PlansModule } from '@modules/plans';
 import { PaymentsModule } from '@modules/payments';
 import { SubscriptionsModule } from '@modules/subscriptions';
+import { EventsModule } from '@modules/events';
 import { MaxBotController } from './max-bot.controller';
 import { MaxBotService } from './max-bot.service';
 
@@ -12,6 +13,7 @@ import { MaxBotService } from './max-bot.service';
     MaxApiModule,
     BotPagesModule,
     PlansModule,
+    EventsModule,
     forwardRef(() => PaymentsModule),
     SubscriptionsModule,
   ],

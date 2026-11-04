@@ -8,6 +8,7 @@ import { PaymentsService } from '@modules/payments';
 import { FreekassaService } from '@modules/payments';
 import { SubscriptionsService } from '@modules/subscriptions';
 import { BotTokensService } from '@modules/bot-tokens';
+import { EventsService } from '@modules/events';
 
 /** Хранит реферер для нового пользователя до момента покупки */
 const pendingReferrals = new Map<string, string>(); // userId → referrerId
@@ -25,6 +26,7 @@ export class MaxBotService implements OnModuleInit {
     private readonly subscriptionsService: SubscriptionsService,
     private readonly configService: ConfigService,
     private readonly botTokens: BotTokensService,
+    private readonly eventsService: EventsService,
   ) {}
 
   async onModuleInit() {
@@ -74,7 +76,7 @@ export class MaxBotService implements OnModuleInit {
       }
     }
 
-    const body = this.pages.buildMainMenu(userId, userName);
+    const body = await this.pages.buildMainMenu(userId, userName);
     await this.maxApi.sendMessage(userId, body);
   }
 
@@ -89,13 +91,13 @@ export class MaxBotService implements OnModuleInit {
     const text = (msg.body?.text ?? '').trim();
 
     if (text === '/start' || text === 'start' || text === 'Начать') {
-      const body = this.pages.buildMainMenu(userId, msg.sender.name);
+      const body = await this.pages.buildMainMenu(userId, msg.sender.name);
       await this.maxApi.sendMessage(userId, body);
       return;
     }
 
     // Любое другое сообщение → главное меню
-    const body = this.pages.buildMainMenu(userId, msg.sender.name);
+    const body = await this.pages.buildMainMenu(userId, msg.sender.name);
     await this.maxApi.sendMessage(userId, body);
   }
 
@@ -124,6 +126,12 @@ export class MaxBotService implements OnModuleInit {
     if (payload.startsWith('plan:')) {
       const planId = parseInt(payload.split(':')[1], 10);
       await this.handlePlanSelected(userId, planId);
+      return;
+    }
+
+    if (payload.startsWith('event_plan:')) {
+      const planId = parseInt(payload.split(':')[1], 10);
+      await this.handleEventPlanSelected(userId, planId);
       return;
     }
 
@@ -180,7 +188,7 @@ export class MaxBotService implements OnModuleInit {
   // ─── Handlers ───
 
   private async showMainMenu(userId: number, userName?: string): Promise<void> {
-    const body = this.pages.buildMainMenu(userId, userName);
+    const body = await this.pages.buildMainMenu(userId, userName);
     await this.maxApi.sendMessage(userId, body);
   }
 
@@ -245,11 +253,54 @@ export class MaxBotService implements OnModuleInit {
       return;
     }
 
+    await this.createPaymentForPlan(userId, {
+      id: plan.id,
+      label: plan.label,
+      months: plan.months,
+      price: plan.price,
+      dataLimitGB: plan.dataLimitGB,
+      planType: plan.planType,
+    });
+  }
+
+  private async handleEventPlanSelected(userId: number, planId: number): Promise<void> {
+    let plan;
+    try {
+      plan = await this.eventsService.findEventPlan(planId);
+    } catch {
+      await this.maxApi.sendMessage(userId, {
+        text: '❌ Тариф ивента недоступен. Попробуйте ещё раз.',
+      });
+      return;
+    }
+
+    await this.createPaymentForPlan(userId, {
+      id: plan.id,
+      label: plan.label,
+      months: plan.months,
+      price: plan.price,
+      dataLimitGB: plan.dataLimitGB,
+      planType: plan.planType,
+      isEventPlan: true,
+    });
+  }
+
+  private async createPaymentForPlan(
+    userId: number,
+    plan: {
+      id: number;
+      label: string;
+      months: number;
+      price: number;
+      dataLimitGB: number;
+      planType: string;
+      isEventPlan?: boolean;
+    },
+  ): Promise<void> {
     const referrerId = pendingReferrals.get(String(userId)) ?? null;
     const days = plan.months * 30;
 
     try {
-      // Создаём платёжную сессию
       const session = await this.paymentsService.createSession({
         maxId: String(userId),
         period: plan.months,
@@ -262,23 +313,24 @@ export class MaxBotService implements OnModuleInit {
           dataLimitGB: plan.dataLimitGB,
           planType: plan.planType,
           days,
+          isEventPlan: plan.isEventPlan ?? false,
         }),
       });
 
-      // Генерируем URL оплаты
       const paymentResult = await this.freekassaService.generatePaymentUrl({
         invId: session.invId,
         amount: plan.price,
         maxId: String(userId),
       });
 
-      // Сохраняем FK orderId в сессии
       await this.paymentsService.setFkOrderId(session.invId, paymentResult.fkOrderId);
 
       const body = this.pages.buildPaymentPage(plan.label, plan.price, paymentResult.url);
       await this.maxApi.sendMessage(userId, body);
     } catch (err: unknown) {
-      this.logger.error(`handlePlanSelected error for userId=${userId}, planId=${planId}: ${(err as Error)?.message}`);
+      this.logger.error(
+        `createPaymentForPlan error for userId=${userId}, planId=${plan.id}: ${(err as Error)?.message}`,
+      );
       await this.maxApi.sendMessage(userId, {
         text: '❌ Ошибка при создании платежа. Попробуйте позже или обратитесь в поддержку.',
         attachments: [

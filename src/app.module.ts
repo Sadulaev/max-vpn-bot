@@ -18,6 +18,7 @@ import { AssetsModule } from '@modules/assets';
 import { MaxApiModule } from '@modules/max-api';
 import { MaxBotModule } from '@modules/max-bot';
 import { BotTokensModule } from '@modules/bot-tokens';
+import { EventsModule } from '@modules/events';
 
 // Interceptors
 import { TelegrafErrorInterceptor } from '@common/interceptors/telegraf-error.interceptor';
@@ -60,6 +61,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
     TasksModule,
     ReferralModule,
     BotPagesModule,
+    EventsModule,
   ],
   providers: [
     {

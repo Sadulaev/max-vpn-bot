@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import type { NewMessageBody, MaxButtonRow } from '@modules/max-api';
 import { PlansService } from '@modules/plans';
 import { SubscriptionsService } from '@modules/subscriptions';
+import { EventsService } from '@modules/events';
 import { BotState } from '@database/entities';
 
 /** Константы текстов */
@@ -19,6 +20,8 @@ const MAIN_TEXT = `🚀 **HIT VPN** — свобода интернета без
   `WhatsApp • Telegram • Instagram • TikTok\n` +
   `📺 YouTube • Netflix — без задержек и ограничений`;
 
+const DEFAULT_PLANS_HEADER = '🎁 **Выберите тариф:**\n';
+
 @Injectable()
 export class BotPagesService {
   // private channelLink: string;
@@ -28,6 +31,7 @@ export class BotPagesService {
     private readonly configService: ConfigService,
     private readonly plansService: PlansService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly eventsService: EventsService,
     @InjectRepository(BotState)
     private readonly botStateRepository: Repository<BotState>,
   ) {
@@ -43,9 +47,11 @@ export class BotPagesService {
   }
 
   /** Главное меню */
-  buildMainMenu(userId: number, userName?: string): NewMessageBody {
+  async buildMainMenu(userId: number, userName?: string): Promise<NewMessageBody> {
     const greeting = userName ? `👋 Привет, **${userName}**!\n\n` : '';
-    const text = `${greeting}${MAIN_TEXT}\n\n🆔 Ваш ID: \`${userId}\``;
+    const event = await this.eventsService.findActive();
+    const mainText = event?.menuText?.trim() || MAIN_TEXT;
+    const text = `${greeting}${mainText}\n\n🆔 Ваш ID: \`${userId}\``;
 
     const buttons: MaxButtonRow[] = [
       [{ type: 'callback', text: '💳 Приобрести подписку', payload: 'buy_sub' }],
@@ -75,8 +81,12 @@ export class BotPagesService {
 
   /** Страница выбора тарифа */
   async buildPlansPage(): Promise<NewMessageBody> {
-    const plans = await this.plansService.findAll();
-    const activePlans = plans.filter((p) => p.isActive);
+    const event = await this.eventsService.findActive();
+    const usingEvent = Boolean(event);
+
+    const activePlans = usingEvent
+      ? (event!.plans ?? []).filter((p) => p.isActive)
+      : (await this.plansService.findAll()).filter((p) => p.isActive);
 
     if (activePlans.length === 0) {
       return {
@@ -92,7 +102,8 @@ export class BotPagesService {
       };
     }
 
-    const lines: string[] = ['🎁 **Выберите тариф:**\n'];
+    const header = event?.plansText?.trim() || DEFAULT_PLANS_HEADER;
+    const lines: string[] = [header.endsWith('\n') ? header : `${header}\n`];
 
     const buttons: MaxButtonRow[] = [];
 
@@ -106,7 +117,7 @@ export class BotPagesService {
         {
           type: 'callback',
           text: `${plan.label} — ${plan.price}₽`,
-          payload: `plan:${plan.id}`,
+          payload: usingEvent ? `event_plan:${plan.id}` : `plan:${plan.id}`,
         },
       ]);
     }
