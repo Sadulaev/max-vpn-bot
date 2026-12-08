@@ -54,23 +54,15 @@ export class BotPagesService {
     const text = `${greeting}${mainText}\n\n🆔 Ваш ID: \`${userId}\``;
 
     const buttons: MaxButtonRow[] = [
+      [{ type: 'link', text: 'Наш канал', url: 'https://max.ru/id201004246700_biz2' }],
       [{ type: 'callback', text: '💳 Приобрести подписку', payload: 'buy_sub' }],
       [{ type: 'callback', text: '💎 Моя подписка', payload: 'my_sub' }],
       [{ type: 'callback', text: '⚙️ Инструкция установки', payload: 'instruction' }],
       [{ type: 'callback', text: '🛟 Поддержка', payload: 'support' }],
       [{ type: 'callback', text: '👥 Реферальная система', payload: 'referral' }],
+      [{ type: 'callback', text: '📄 Политика конфиденциальности', payload: 'privacy_policy' }],
+      [{ type: 'callback', text: '📋 Пользовательское соглашение', payload: 'terms_of_service' }],
     ];
-
-    // if (this.channelLink) {
-    //   buttons.push([{ type: 'link', text: '📡 Наш канал', url: this.channelLink }]);
-    // }
-
-    buttons.push([
-      { type: 'callback', text: '📄 Политика конфиденциальности', payload: 'privacy_policy' },
-    ]);
-    buttons.push([
-      { type: 'callback', text: '📋 Пользовательское соглашение', payload: 'terms_of_service' },
-    ]);
 
     return {
       text,
